@@ -7,6 +7,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import org.json.JSONArray
 
 class NotificationService : NotificationListenerService() {
 
@@ -15,12 +16,12 @@ class NotificationService : NotificationListenerService() {
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
-        val seconds = prefs.getInt("sound_seconds", 3)
-        val keywordSet = prefs.getStringSet("match_words", setOf("appel")) ?: setOf("appel")
+        val entries = loadKeywordEntries(prefs)
+        if (entries.isEmpty()) return
 
-        val keywords = keywordSet.map { it.trim() }.filter { it.isNotEmpty() }
-        if (keywords.isEmpty()) return
-        if (!keywords.any { text.contains(it, ignoreCase = true) }) return
+        val matchedSeconds = entries
+            .filter { text.contains(it.first, ignoreCase = true) }
+            .maxOfOrNull { it.second } ?: return
 
         val player = MediaPlayer.create(
             applicationContext,
@@ -34,6 +35,29 @@ class NotificationService : NotificationListenerService() {
                 player.stop()
             }
             player.release()
-        }, (seconds * 1000).toLong())
+        }, (matchedSeconds * 1000).toLong())
+    }
+
+    private fun loadKeywordEntries(prefs: android.content.SharedPreferences): List<Pair<String, Int>> {
+        val jsonString = prefs.getString("match_words_json", null)
+        if (!jsonString.isNullOrBlank()) {
+            try {
+                val array = JSONArray(jsonString)
+                val items = mutableListOf<Pair<String, Int>>()
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val word = obj.optString("word", "").trim()
+                    val seconds = obj.optInt("seconds", 3).coerceIn(1, 30)
+                    if (word.isNotBlank()) {
+                        items.add(word to seconds)
+                    }
+                }
+                if (items.isNotEmpty()) return items
+            } catch (_: Exception) {
+            }
+        }
+
+        val fallbackSet = prefs.getStringSet("match_words", setOf("appel")) ?: setOf("appel")
+        return fallbackSet.map { it.trim().ifEmpty { "appel" } to 3 }
     }
 }
