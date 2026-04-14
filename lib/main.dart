@@ -24,19 +24,18 @@ class _HomePageState extends State<HomePage> {
   static const platform = MethodChannel('smart_alert');
 
   int seconds = 3;
-  String keyword = 'appel';
-  final TextEditingController keywordController = TextEditingController();
+  List<String> keywords = ['appel'];
+  final TextEditingController newKeywordController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    keywordController.text = keyword;
     _loadSettings();
   }
 
   @override
   void dispose() {
-    keywordController.dispose();
+    newKeywordController.dispose();
     super.dispose();
   }
 
@@ -48,10 +47,18 @@ class _HomePageState extends State<HomePage> {
           seconds = settings['sound_seconds'] is int
               ? settings['sound_seconds'] as int
               : seconds;
-          keyword = settings['match_word'] is String
-              ? settings['match_word'] as String
-              : keyword;
-          keywordController.text = keyword;
+
+          final rawKeywords = settings['match_words'];
+          if (rawKeywords is List) {
+            final loaded = rawKeywords
+                .whereType<String>()
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            if (loaded.isNotEmpty) {
+              keywords = loaded;
+            }
+          }
         });
       }
     } catch (e) {
@@ -67,9 +74,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> sendKeyword(String value) async {
+  Future<void> sendKeywords(List<String> values) async {
     try {
-      await platform.invokeMethod('setKeyword', value);
+      await platform.invokeMethod('setKeywords', values);
     } catch (e) {
       print("Error: $e");
     }
@@ -77,6 +84,28 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> requestPermission() async {
     await Permission.notification.request();
+  }
+
+  void addKeyword() {
+    final raw = newKeywordController.text.trim();
+    if (raw.isEmpty) return;
+    final normalized = raw.toLowerCase();
+    if (keywords.any((word) => word.toLowerCase() == normalized)) {
+      newKeywordController.clear();
+      return;
+    }
+    setState(() {
+      keywords.add(raw);
+      newKeywordController.clear();
+    });
+    sendKeywords(keywords);
+  }
+
+  void removeKeyword(String value) {
+    setState(() {
+      keywords.remove(value);
+    });
+    sendKeywords(keywords);
   }
 
   @override
@@ -107,23 +136,47 @@ class _HomePageState extends State<HomePage> {
               },
             ),
             const SizedBox(height: 20),
-            TextFormField(
-              controller: keywordController,
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: newKeywordController,
               decoration: const InputDecoration(
-                labelText: 'Match word',
-                hintText: 'Enter a keyword for notification matching',
+                      labelText: 'Add keyword',
+                      hintText: 'Type a word and tap +',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (value) {
-                setState(() {
-                  keyword = value;
-                });
-                sendKeyword(value.trim());
-              },
+                    onFieldSubmitted: (_) => addKeyword(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                IconButton(
+                  onPressed: addKeyword,
+                  icon: const Icon(Icons.add),
+                  tooltip: 'Add keyword',
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (keywords.isEmpty)
+              const Text('No keywords set. Add one to enable matching.')
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: keywords
+                    .map(
+                      (word) => Chip(
+                        label: Text(word),
+                        deleteIcon: const Icon(Icons.close),
+                        onDeleted: () => removeKeyword(word),
+                      ),
+                    )
+                    .toList(),
             ),
             const SizedBox(height: 10),
             Text(
-              'Current keyword: ${keyword.isEmpty ? "(disabled)" : keyword}',
+              'Watching ${keywords.length} keyword${keywords.length == 1 ? '' : 's'}',
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 20),
