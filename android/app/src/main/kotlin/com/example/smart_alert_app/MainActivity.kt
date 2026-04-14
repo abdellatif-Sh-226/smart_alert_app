@@ -13,17 +13,27 @@ class MainActivity: FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
+                val prefs = getSharedPreferences("app", MODE_PRIVATE)
 
-                if (call.method == "setSeconds") {
-
-                    val seconds = call.arguments as Int
-
-                    val prefs = getSharedPreferences("app", MODE_PRIVATE)
-                    prefs.edit()
-                        .putInt("sound_seconds", seconds)
-                        .apply()
-
-                    result.success(null)
+                when (call.method) {
+                    "setSeconds" -> {
+                        val seconds = call.arguments as Int
+                        prefs.edit().putInt("sound_seconds", seconds).apply()
+                        result.success(null)
+                    }
+                    "setKeyword" -> {
+                        val keyword = call.arguments as String? ?: "appel"
+                        prefs.edit().putString("match_word", keyword).apply()
+                        result.success(null)
+                    }
+                    "getSettings" -> {
+                        val settings = mapOf(
+                            "sound_seconds" to prefs.getInt("sound_seconds", 3),
+                            "match_word" to prefs.getString("match_word", "appel")
+                        )
+                        result.success(settings)
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }

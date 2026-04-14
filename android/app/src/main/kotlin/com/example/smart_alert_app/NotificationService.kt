@@ -15,24 +15,25 @@ class NotificationService : NotificationListenerService() {
         val extras = sbn.notification.extras
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
-        if (text.contains("appel", true)) {
+        val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
+        val seconds = prefs.getInt("sound_seconds", 3)
+        val keyword = prefs.getString("match_word", "appel") ?: "appel"
 
-            val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
-            val seconds = prefs.getInt("sound_seconds", 3)
+        if (keyword.isBlank()) return
+        if (!text.contains(keyword, ignoreCase = true)) return
 
-            val player = MediaPlayer.create(
-                applicationContext,
-                Settings.System.DEFAULT_RINGTONE_URI
-            )
+        val player = MediaPlayer.create(
+            applicationContext,
+            Settings.System.DEFAULT_RINGTONE_URI
+        )
 
-            player.start()
+        player.start()
 
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (player.isPlaying) {
-                    player.stop()
-                }
-                player.release()
-            }, (seconds * 1000).toLong())
-        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (player.isPlaying) {
+                player.stop()
+            }
+            player.release()
+        }, (seconds * 1000).toLong())
     }
 }
