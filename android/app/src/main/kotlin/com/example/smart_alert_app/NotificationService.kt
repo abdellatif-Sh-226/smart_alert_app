@@ -9,19 +9,29 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 
+private data class KeywordEntry(
+    val word: String,
+    val seconds: Int,
+    val title: String,
+)
+
 class NotificationService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
+        val notificationTitle = extras.getCharSequence("android.title")?.toString() ?: ""
 
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         val entries = loadKeywordEntries(prefs)
         if (entries.isEmpty()) return
 
         val matchedSeconds = entries
-            .filter { text.contains(it.first, ignoreCase = true) }
-            .maxOfOrNull { it.second } ?: return
+            .filter { entry ->
+                text.contains(entry.word, ignoreCase = true) &&
+                    (entry.title.isBlank() || notificationTitle.contains(entry.title, ignoreCase = true))
+            }
+            .maxOfOrNull { it.seconds } ?: return
 
         val player = MediaPlayer.create(
             applicationContext,
@@ -38,18 +48,19 @@ class NotificationService : NotificationListenerService() {
         }, (matchedSeconds * 1000).toLong())
     }
 
-    private fun loadKeywordEntries(prefs: android.content.SharedPreferences): List<Pair<String, Int>> {
+    private fun loadKeywordEntries(prefs: android.content.SharedPreferences): List<KeywordEntry> {
         val jsonString = prefs.getString("match_words_json", null)
         if (!jsonString.isNullOrBlank()) {
             try {
                 val array = JSONArray(jsonString)
-                val items = mutableListOf<Pair<String, Int>>()
+                val items = mutableListOf<KeywordEntry>()
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
                     val word = obj.optString("word", "").trim()
                     val seconds = obj.optInt("seconds", 3).coerceIn(1, 30)
+                    val title = obj.optString("title", "").trim()
                     if (word.isNotBlank()) {
-                        items.add(word to seconds)
+                        items.add(KeywordEntry(word, seconds, title))
                     }
                 }
                 if (items.isNotEmpty()) return items
@@ -58,6 +69,6 @@ class NotificationService : NotificationListenerService() {
         }
 
         val fallbackSet = prefs.getStringSet("match_words", setOf("appel")) ?: setOf("appel")
-        return fallbackSet.map { it.trim().ifEmpty { "appel" } to 3 }
+        return fallbackSet.map { KeywordEntry(it.trim().ifEmpty { "appel" }, 3, "") }
     }
 }

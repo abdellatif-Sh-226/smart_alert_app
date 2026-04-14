@@ -30,6 +30,7 @@ class MainActivity: FlutterActivity() {
                             put(JSONObject().apply {
                                 put("word", keyword.trim())
                                 put("seconds", 3)
+                                put("title", "")
                             })
                         }
                         prefs.edit().putString("match_words_json", jsonArray.toString()).apply()
@@ -45,12 +46,15 @@ class MainActivity: FlutterActivity() {
                                     is Int -> argSeconds
                                     is Double -> argSeconds.toInt()
                                     is Long -> argSeconds.toInt()
+                                    is String -> argSeconds.toIntOrNull() ?: 3
                                     else -> 3
                                 }
+                                val title = item["title"] as? String ?: ""
                                 if (!word.isNullOrBlank()) {
                                     jsonArray.put(JSONObject().apply {
                                         put("word", word.trim())
                                         put("seconds", seconds.coerceIn(1, 30))
+                                        put("title", title.trim())
                                     })
                                 }
                             }
@@ -59,6 +63,7 @@ class MainActivity: FlutterActivity() {
                             jsonArray.put(JSONObject().apply {
                                 put("word", "appel")
                                 put("seconds", 3)
+                                put("title", "")
                             })
                         }
                         prefs.edit().putString("match_words_json", jsonArray.toString()).apply()
@@ -86,8 +91,15 @@ class MainActivity: FlutterActivity() {
                     val obj = array.optJSONObject(i) ?: continue
                     val word = obj.optString("word", "").trim()
                     val seconds = obj.optInt("seconds", 3).coerceIn(1, 30)
+                    val title = obj.optString("title", "").trim()
                     if (word.isNotBlank()) {
-                        items.add(mapOf("word" to word, "seconds" to seconds))
+                        items.add(
+                            mapOf(
+                                "word" to word,
+                                "seconds" to seconds,
+                                "title" to title,
+                            ),
+                        )
                     }
                 }
                 if (items.isNotEmpty()) {
@@ -97,6 +109,12 @@ class MainActivity: FlutterActivity() {
             }
         }
         val fallbackSet = prefs.getStringSet("match_words", setOf("appel")) ?: setOf("appel")
-        return fallbackSet.map { mapOf("word" to it.trim().ifEmpty { "appel" }, "seconds" to 3) }
+        return fallbackSet.map {
+            mapOf(
+                "word" to it.trim().ifEmpty { "appel" },
+                "seconds" to 3,
+                "title" to "",
+            )
+        }
     }
 }

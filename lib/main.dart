@@ -18,15 +18,25 @@ class MyApp extends StatelessWidget {
 class KeywordEntry {
   final String word;
   final int seconds;
+  final String title;
 
-  KeywordEntry({required this.word, required this.seconds});
+  KeywordEntry({required this.word, required this.seconds, this.title = ''});
 
-  Map<String, Object> toMap() => {'word': word, 'seconds': seconds};
+  Map<String, Object> toMap() => {
+    'word': word,
+    'seconds': seconds,
+    'title': title,
+  };
 
   factory KeywordEntry.fromMap(dynamic map) {
-    if (map is! Map) return KeywordEntry(word: 'appel', seconds: 3);
+    if (map is! Map) {
+      return KeywordEntry(word: 'appel', seconds: 3);
+    }
+
     final rawWord = map['word'];
     final rawSeconds = map['seconds'];
+    final rawTitle = map['title'];
+
     final word = rawWord is String && rawWord.trim().isNotEmpty
         ? rawWord.trim()
         : 'appel';
@@ -34,8 +44,16 @@ class KeywordEntry {
         ? rawSeconds
         : rawSeconds is double
         ? rawSeconds.toInt()
+        : rawSeconds is String
+        ? int.tryParse(rawSeconds) ?? 3
         : 3;
-    return KeywordEntry(word: word, seconds: seconds.clamp(1, 30));
+    final title = rawTitle is String ? rawTitle.trim() : '';
+
+    return KeywordEntry(
+      word: word,
+      seconds: seconds.clamp(1, 30),
+      title: title,
+    );
   }
 }
 
@@ -49,6 +67,7 @@ class _HomePageState extends State<HomePage> {
 
   List<KeywordEntry> keywords = [KeywordEntry(word: 'appel', seconds: 3)];
   final TextEditingController newKeywordController = TextEditingController();
+  final TextEditingController newTitleController = TextEditingController();
   final TextEditingController newDurationController = TextEditingController(
     text: '3',
   );
@@ -107,6 +126,7 @@ class _HomePageState extends State<HomePage> {
 
   void addKeyword() {
     final raw = newKeywordController.text.trim();
+    final title = newTitleController.text.trim();
     if (raw.isEmpty) return;
 
     final normalized = raw.toLowerCase();
@@ -115,10 +135,17 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final entry = KeywordEntry(word: raw, seconds: newKeywordSeconds);
+    final entry = KeywordEntry(
+      word: raw,
+      seconds: newKeywordSeconds,
+      title: title,
+    );
     setState(() {
       keywords.add(entry);
       newKeywordController.clear();
+      newTitleController.clear();
+      newDurationController.text = '3';
+      newKeywordSeconds = 3;
     });
     sendKeywords(keywords);
   }
@@ -138,6 +165,80 @@ class _HomePageState extends State<HomePage> {
       );
     });
     sendKeywords(keywords);
+  }
+
+  void editKeyword(int index) {
+    final current = keywords[index];
+    final editWordController = TextEditingController(text: current.word);
+    final editTitleController = TextEditingController(text: current.title);
+    final editSecondsController = TextEditingController(
+      text: current.seconds.toString(),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Edit keyword'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: editWordController,
+                decoration: const InputDecoration(labelText: 'Keyword'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: editTitleController,
+                decoration: const InputDecoration(
+                  labelText: 'Title filter',
+                  hintText: 'Leave blank for any title',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: editSecondsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Seconds'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final newWord = editWordController.text.trim();
+                final newTitle = editTitleController.text.trim();
+                final newSeconds =
+                    int.tryParse(editSecondsController.text) ?? current.seconds;
+                if (newWord.isEmpty) return;
+                final normalized = newWord.toLowerCase();
+                if (keywords.any(
+                  (entry) =>
+                      entry.word.toLowerCase() == normalized &&
+                      keywords.indexOf(entry) != index,
+                )) {
+                  Navigator.of(context).pop();
+                  return;
+                }
+                setState(() {
+                  keywords[index] = KeywordEntry(
+                    word: newWord,
+                    seconds: newSeconds.clamp(1, 30),
+                    title: newTitle,
+                  );
+                });
+                sendKeywords(keywords);
+                Navigator.of(context).pop();
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void updateNewKeywordSeconds(String value) {
@@ -199,6 +300,15 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: newTitleController,
+                decoration: const InputDecoration(
+                  labelText: 'Title filter',
+                  hintText: 'Leave blank for any title',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 16),
               if (keywords.isEmpty)
                 const Text('No keywords set. Add one to enable matching.')
@@ -225,11 +335,26 @@ class _HomePageState extends State<HomePage> {
                                   ),
                                 ),
                                 IconButton(
+                                  icon: const Icon(Icons.edit),
+                                  onPressed: () => editKeyword(index),
+                                  tooltip: 'Edit keyword',
+                                ),
+                                IconButton(
                                   icon: const Icon(Icons.delete),
                                   onPressed: () => removeKeyword(index),
                                 ),
                               ],
                             ),
+                            if (entry.title.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Title: ${entry.title}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey[700],
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 8),
                             Row(
                               children: [
