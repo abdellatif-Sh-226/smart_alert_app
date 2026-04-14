@@ -141,11 +141,11 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   child: TextFormField(
                     controller: newKeywordController,
-              decoration: const InputDecoration(
+                    decoration: const InputDecoration(
                       labelText: 'Add keyword',
                       hintText: 'Type a word and tap +',
-                border: OutlineInputBorder(),
-              ),
+                      border: OutlineInputBorder(),
+                    ),
                     onFieldSubmitted: (_) => addKeyword(),
                   ),
                 ),
@@ -173,7 +173,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                     )
                     .toList(),
-            ),
+              ),
             const SizedBox(height: 10),
             Text(
               'Watching ${keywords.length} keyword${keywords.length == 1 ? '' : 's'}',

@@ -23,13 +23,19 @@ class MainActivity: FlutterActivity() {
                     }
                     "setKeyword" -> {
                         val keyword = call.arguments as String? ?: "appel"
-                        prefs.edit().putString("match_word", keyword).apply()
+                        prefs.edit().putStringSet("match_words", setOf(keyword)).apply()
+                        result.success(null)
+                    }
+                    "setKeywords" -> {
+                        val rawList = call.arguments as? List<*>
+                        val stringList = rawList?.mapNotNull { it as? String }?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: setOf("appel")
+                        prefs.edit().putStringSet("match_words", stringList).apply()
                         result.success(null)
                     }
                     "getSettings" -> {
                         val settings = mapOf(
                             "sound_seconds" to prefs.getInt("sound_seconds", 3),
-                            "match_word" to prefs.getString("match_word", "appel")
+                            "match_words" to prefs.getStringSet("match_words", setOf("appel"))?.toList()
                         )
                         result.success(settings)
                     }

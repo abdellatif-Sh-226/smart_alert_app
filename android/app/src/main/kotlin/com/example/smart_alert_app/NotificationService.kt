@@ -11,16 +11,16 @@ import android.service.notification.StatusBarNotification
 class NotificationService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-
         val extras = sbn.notification.extras
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         val seconds = prefs.getInt("sound_seconds", 3)
-        val keyword = prefs.getString("match_word", "appel") ?: "appel"
+        val keywordSet = prefs.getStringSet("match_words", setOf("appel")) ?: setOf("appel")
 
-        if (keyword.isBlank()) return
-        if (!text.contains(keyword, ignoreCase = true)) return
+        val keywords = keywordSet.map { it.trim() }.filter { it.isNotEmpty() }
+        if (keywords.isEmpty()) return
+        if (!keywords.any { text.contains(it, ignoreCase = true) }) return
 
         val player = MediaPlayer.create(
             applicationContext,
