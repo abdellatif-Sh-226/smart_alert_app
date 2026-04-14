@@ -11,7 +11,15 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(home: HomePage(), debugShowCheckedModeBanner: false);
+    return MaterialApp(
+      title: 'Smart Alert',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+      ),
+      home: const HomePage(),
+    );
   }
 }
 
@@ -58,6 +66,8 @@ class KeywordEntry {
 }
 
 class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
@@ -82,6 +92,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     newKeywordController.dispose();
+    newTitleController.dispose();
     newDurationController.dispose();
     super.dispose();
   }
@@ -105,7 +116,7 @@ class _HomePageState extends State<HomePage> {
         }
       }
     } catch (e) {
-      print('Error loading settings: $e');
+      debugPrint('Error loading settings: $e');
     }
   }
 
@@ -116,12 +127,16 @@ class _HomePageState extends State<HomePage> {
         values.map((entry) => entry.toMap()).toList(),
       );
     } catch (e) {
-      print("Error: $e");
+      debugPrint('Error saving keywords: $e');
     }
   }
 
   Future<void> requestPermission() async {
     await Permission.notification.request();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Notification permission requested.')),
+    );
   }
 
   void addKeyword() {
@@ -131,7 +146,9 @@ class _HomePageState extends State<HomePage> {
 
     final normalized = raw.toLowerCase();
     if (keywords.any((entry) => entry.word.toLowerCase() == normalized)) {
-      newKeywordController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This keyword already exists.')),
+      );
       return;
     }
 
@@ -140,28 +157,37 @@ class _HomePageState extends State<HomePage> {
       seconds: newKeywordSeconds,
       title: title,
     );
+
     setState(() {
       keywords.add(entry);
       newKeywordController.clear();
       newTitleController.clear();
-      newDurationController.text = '3';
       newKeywordSeconds = 3;
+      newDurationController.text = '3';
     });
+
     sendKeywords(keywords);
   }
 
   void removeKeyword(int index) {
+    final removed = keywords[index];
     setState(() {
       keywords.removeAt(index);
     });
     sendKeywords(keywords);
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Removed "${removed.word}"')));
   }
 
   void updateKeywordSeconds(int index, int seconds) {
     setState(() {
+      final current = keywords[index];
       keywords[index] = KeywordEntry(
-        word: keywords[index].word,
+        word: current.word,
         seconds: seconds,
+        title: current.title,
       );
     });
     sendKeywords(keywords);
@@ -174,11 +200,12 @@ class _HomePageState extends State<HomePage> {
     final editSecondsController = TextEditingController(
       text: current.seconds.toString(),
     );
+
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Edit keyword'),
+          title: const Text('Edit keyword rule'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -191,14 +218,16 @@ class _HomePageState extends State<HomePage> {
                 controller: editTitleController,
                 decoration: const InputDecoration(
                   labelText: 'Title filter',
-                  hintText: 'Leave blank for any title',
+                  hintText: 'Leave blank to match any title',
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: editSecondsController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Seconds'),
+                decoration: const InputDecoration(
+                  labelText: 'Duration (seconds)',
+                ),
               ),
             ],
           ),
@@ -213,6 +242,7 @@ class _HomePageState extends State<HomePage> {
                 final newTitle = editTitleController.text.trim();
                 final newSeconds =
                     int.tryParse(editSecondsController.text) ?? current.seconds;
+
                 if (newWord.isEmpty) return;
                 final normalized = newWord.toLowerCase();
                 if (keywords.any(
@@ -221,8 +251,14 @@ class _HomePageState extends State<HomePage> {
                       keywords.indexOf(entry) != index,
                 )) {
                   Navigator.of(context).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('A rule with that keyword already exists.'),
+                    ),
+                  );
                   return;
                 }
+
                 setState(() {
                   keywords[index] = KeywordEntry(
                     word: newWord,
@@ -254,137 +290,191 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Smart Alert")),
-      body: SingleChildScrollView(
+      appBar: AppBar(title: const Text('Smart Alert'), centerTitle: true),
+      body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Add notification keywords with custom sound duration',
-                style: TextStyle(fontSize: 18),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: newKeywordController,
-                      decoration: const InputDecoration(
-                        labelText: 'Keyword',
-                        hintText: 'Type the word to match',
-                        border: OutlineInputBorder(),
-                      ),
-                      onFieldSubmitted: (_) => addKeyword(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 90,
-                    child: TextFormField(
-                      controller: newDurationController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Seconds',
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: updateNewKeywordSeconds,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  IconButton(
-                    onPressed: addKeyword,
-                    icon: const Icon(Icons.add),
-                    tooltip: 'Add keyword',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: newTitleController,
-                decoration: const InputDecoration(
-                  labelText: 'Title filter',
-                  hintText: 'Leave blank for any title',
-                  border: OutlineInputBorder(),
+              Card(
+                elevation: 2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (keywords.isEmpty)
-                const Text('No keywords set. Add one to enable matching.')
-              else
-                Column(
-                  children: List.generate(keywords.length, (index) {
-                    final entry = keywords[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(vertical: 6),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    entry.word,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.edit),
-                                  onPressed: () => editKeyword(index),
-                                  tooltip: 'Edit keyword',
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete),
-                                  onPressed: () => removeKeyword(index),
-                                ),
-                              ],
-                            ),
-                            if (entry.title.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Title: ${entry.title}',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.grey[700],
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Slider(
-                                    min: 1,
-                                    max: 30,
-                                    divisions: 29,
-                                    value: entry.seconds.toDouble(),
-                                    label: '${entry.seconds} sec',
-                                    onChanged: (value) => updateKeywordSeconds(
-                                      index,
-                                      value.toInt(),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text('${entry.seconds}s'),
-                              ],
-                            ),
-                          ],
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        'Custom notification alerts',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    );
-                  }),
+                      SizedBox(height: 10),
+                      Text(
+                        'Create keyword rules and choose how long the ringtone plays when a matching notification arrives.',
+                        style: TextStyle(fontSize: 15, color: Colors.black87),
+                      ),
+                    ],
+                  ),
                 ),
-              const SizedBox(height: 20),
-              ElevatedButton(
+              ),
+              const SizedBox(height: 18),
+              Card(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: newKeywordController,
+                              decoration: const InputDecoration(
+                                labelText: 'Keyword',
+                                hintText: 'e.g. appel',
+                              ),
+                              textInputAction: TextInputAction.next,
+                              onSubmitted: (_) => addKeyword(),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 96,
+                            child: TextField(
+                              controller: newDurationController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Seconds',
+                              ),
+                              onChanged: updateNewKeywordSeconds,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: newTitleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Title filter',
+                          hintText:
+                              'Optional: notification title must contain this',
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: addKeyword,
+                          icon: const Icon(Icons.add),
+                          label: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                            child: Text('Add rule'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: keywords.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No rules yet. Add a keyword rule to get started.',
+                          style: TextStyle(
+                            color: Colors.grey[700],
+                            fontSize: 15,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: keywords.length,
+                        itemBuilder: (context, index) {
+                          final entry = keywords[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          entry.word,
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () => editKeyword(index),
+                                        icon: const Icon(Icons.edit),
+                                        tooltip: 'Edit rule',
+                                      ),
+                                      IconButton(
+                                        onPressed: () => removeKeyword(index),
+                                        icon: const Icon(Icons.delete_outline),
+                                        tooltip: 'Remove rule',
+                                      ),
+                                    ],
+                                  ),
+                                  if (entry.title.isNotEmpty) ...[
+                                    Text(
+                                      'Title filter: ${entry.title}',
+                                      style: TextStyle(color: Colors.grey[700]),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text('Duration: ${entry.seconds}s'),
+                                      SizedBox(
+                                        width: 180,
+                                        child: Slider(
+                                          value: entry.seconds.toDouble(),
+                                          min: 1,
+                                          max: 30,
+                                          divisions: 29,
+                                          label: '${entry.seconds}s',
+                                          onChanged: (value) =>
+                                              updateKeywordSeconds(
+                                                index,
+                                                value.toInt(),
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
                 onPressed: requestPermission,
-                child: const Text("Enable Notifications Access"),
+                icon: const Icon(Icons.notifications_active),
+                label: const Text('Request notification access'),
               ),
             ],
           ),
