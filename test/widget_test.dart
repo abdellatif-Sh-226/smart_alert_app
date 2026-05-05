@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_alert_app/main.dart';
 import 'package:flutter/material.dart';
 
+//test
 void main() {
   testWidgets('App loads Smart Alert UI', (WidgetTester tester) async {
     await tester.pumpWidget(MyApp());
